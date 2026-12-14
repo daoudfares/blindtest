@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChoices, pickRounds, qcmPoints, saisiePoints, shuffle } from './game';
+import { buildChoices, pickRounds, qcmPoints, shuffle } from './game';
 import type { Track } from './types';
 
 function track(id: number, title = `Titre ${id}`, artist = `Artiste ${id}`): Track {
@@ -63,11 +63,5 @@ describe('scores', () => {
     expect(qcmPoints(true, 10_000, 20_000)).toBe(75);
     expect(qcmPoints(true, 0, 20_000)).toBe(50);
     expect(qcmPoints(false, 20_000, 20_000)).toBe(0);
-  });
-
-  it('gives the speed bonus only when title and artist are found', () => {
-    expect(saisiePoints(true, true, 20_000, 20_000)).toBe(150);
-    expect(saisiePoints(true, false, 20_000, 20_000)).toBe(50);
-    expect(saisiePoints(false, false, 20_000, 20_000)).toBe(0);
   });
 });

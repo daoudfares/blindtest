@@ -3,26 +3,8 @@ import { fetchGenres, loadTracks, searchPlaylists } from '../lib/deezer';
 import { ALL_ROUNDS } from '../lib/game';
 import { SPECIAL_TRACKS } from '../lib/special';
 import { loadSelection, saveSelection } from '../lib/storage';
-import type { Genre, Mode, Playlist, Settings, Source, Track } from '../lib/types';
+import type { Genre, Playlist, Settings, Source, Track } from '../lib/types';
 import { TrackPicker } from './TrackPicker';
-
-const MODES: { id: Mode; title: string; text: string }[] = [
-  {
-    id: 'qcm',
-    title: 'Solo · QCM',
-    text: 'Quatre propositions. Plus vous répondez vite, plus ça rapporte.',
-  },
-  {
-    id: 'saisie',
-    title: 'Solo · Saisie libre',
-    text: "Tapez le titre et l'artiste. Les fautes de frappe sont tolérées.",
-  },
-  {
-    id: 'party',
-    title: 'Soirée · Équipes',
-    text: 'Un animateur lance la musique, les équipes crient la réponse.',
-  },
-];
 
 const TABS: { id: Source['type']; label: string }[] = [
   { id: 'top', label: 'Top du moment' },
@@ -48,13 +30,8 @@ const THEMES = [
 const ROUND_CHOICES = [5, 10, 15, 20];
 const DEFAULT_ROUNDS = 10;
 const DURATION_CHOICES = [10, 20, 30];
-const MIN_TEAMS = 2;
-const MAX_TEAMS = 6;
-
-/** A QCM round needs the answer and three other tracks. */
-function minimumTracks(mode: Mode): number {
-  return mode === 'qcm' ? 4 : 1;
-}
+/** A round needs the answer and three other tracks. */
+const MIN_TRACKS = 4;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'Erreur inattendue.';
@@ -66,8 +43,6 @@ interface Props {
 }
 
 export function Setup({ initial, onStart }: Props) {
-  const [mode, setMode] = useState(initial.mode);
-  const [teams, setTeams] = useState(initial.teams);
   const [rounds, setRounds] = useState(initial.rounds);
   const [duration, setDuration] = useState(initial.duration);
   // Chosen chart, genre or playlist. The "Mes titres" tab uses `selection` instead.
@@ -141,25 +116,14 @@ export function Setup({ initial, onStart }: Props) {
     void search(theme);
   };
 
-  const renameTeam = (index: number, name: string) =>
-    setTeams(teams.map((team, i) => (i === index ? name : team)));
-
-  const minimum = minimumTracks(mode);
-
   const start = async () => {
     const chosen: Source = tab === 'custom' ? { type: 'custom', tracks: selection } : source;
-    const settings: Settings = {
-      mode,
-      teams: teams.map((team, i) => team.trim() || `Équipe ${i + 1}`),
-      rounds,
-      duration,
-      source: chosen,
-    };
+    const settings: Settings = { rounds, duration, source: chosen };
     setStarting(true);
     setError(null);
     try {
       const pool = await loadTracks(chosen);
-      if (pool.length < minimum) {
+      if (pool.length < MIN_TRACKS) {
         throw new Error("Cette sélection contient trop peu d'extraits. Choisissez-en une autre.");
       }
       onStart(settings, pool);
@@ -169,76 +133,20 @@ export function Setup({ initial, onStart }: Props) {
     }
   };
 
-  const sourceReady = tab === 'custom' ? selection.length >= minimum : source.type === tab;
+  const sourceReady = tab === 'custom' ? selection.length >= MIN_TRACKS : source.type === tab;
   const missingSource =
     tab === 'genre'
       ? 'Choisissez un genre.'
       : tab === 'playlist'
         ? 'Cherchez un thème puis choisissez une playlist.'
-        : minimum > 1
-          ? `Ajoutez au moins ${minimum} titres pour le QCM.`
-          : 'Ajoutez au moins un titre.';
+        : `Ajoutez au moins ${MIN_TRACKS} titres.`;
   const selectedGenre = source.type === 'genre' ? source.genre.id : null;
   const selectedPlaylist = source.type === 'playlist' ? source.playlist.id : null;
 
   return (
     <div className="setup">
       <section className="card">
-        <h2>1. Mode de jeu</h2>
-        <div className="mode-grid">
-          {MODES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`mode ${mode === item.id ? 'selected' : ''}`}
-              aria-pressed={mode === item.id}
-              onClick={() => setMode(item.id)}
-            >
-              <strong>{item.title}</strong>
-              <span>{item.text}</span>
-            </button>
-          ))}
-        </div>
-
-        {mode === 'party' && (
-          <div className="teams">
-            <h3>Équipes</h3>
-            {teams.map((team, index) => (
-              <div className="team-row" key={index}>
-                <input
-                  value={team}
-                  maxLength={24}
-                  placeholder={`Équipe ${index + 1}`}
-                  aria-label={`Nom de l'équipe ${index + 1}`}
-                  onChange={(event) => renameTeam(index, event.target.value)}
-                />
-                {teams.length > MIN_TEAMS && (
-                  <button
-                    type="button"
-                    className="ghost"
-                    aria-label={`Supprimer l'équipe ${index + 1}`}
-                    onClick={() => setTeams(teams.filter((_, i) => i !== index))}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            ))}
-            {teams.length < MAX_TEAMS && (
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => setTeams([...teams, `Équipe ${teams.length + 1}`])}
-              >
-                + Ajouter une équipe
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>2. Musique</h2>
+        <h2>1. Musique</h2>
         <div className="tabs" role="tablist">
           {TABS.map((item) => (
             <button
@@ -330,7 +238,7 @@ export function Setup({ initial, onStart }: Props) {
       </section>
 
       <section className="card">
-        <h2>3. Réglages</h2>
+        <h2>2. Réglages</h2>
         {tab !== 'special' && (
           <div className="option">
             <span>Nombre de manches</span>

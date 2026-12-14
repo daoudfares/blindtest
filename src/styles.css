@@ -216,38 +216,6 @@ input::placeholder {
 
 /* ---------- Setup ---------- */
 
-.mode-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
-}
-
-.mode {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  text-align: left;
-  padding: 14px;
-}
-
-.mode span {
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
-.teams {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.team-row {
-  display: flex;
-  gap: 8px;
-  width: min(100%, 360px);
-}
-
 .tabs,
 .segmented {
   display: inline-flex;
@@ -423,14 +391,9 @@ button.small {
 .scores {
   flex: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
-.scores li {
+.score {
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -440,7 +403,7 @@ button.small {
   font-size: 0.9rem;
 }
 
-.scores strong {
+.score strong {
   font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
 }
@@ -580,35 +543,6 @@ button.small {
   opacity: 0.5;
 }
 
-.guess {
-  width: min(100%, 460px);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.shake {
-  animation: shake 0.3s;
-}
-
-.badges {
-  display: flex;
-  gap: 8px;
-}
-
-.badge {
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 4px 14px;
-  font-size: 0.9rem;
-  color: var(--muted);
-}
-
-.badge.good {
-  color: var(--good);
-  border-color: var(--good);
-}
-
 .answer {
   display: flex;
   flex-direction: column;
@@ -637,17 +571,6 @@ button.small {
   color: var(--bad);
 }
 
-.awards {
-  border-collapse: separate;
-  border-spacing: 8px 6px;
-}
-
-.awards th {
-  text-align: right;
-  font-weight: 600;
-  padding-right: 6px;
-}
-
 /* ---------- Results ---------- */
 
 .final-score {
@@ -660,7 +583,6 @@ button.small {
   color: var(--text);
 }
 
-.ranking,
 .recap {
   list-style: none;
   margin: 0;
@@ -668,24 +590,6 @@ button.small {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.ranking {
-  width: min(100%, 420px);
-}
-
-.ranking li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.25);
-}
-
-.ranking li.winner {
-  background: rgba(139, 92, 246, 0.3);
-  border: 1px solid var(--accent);
 }
 
 .recap li {
@@ -748,20 +652,10 @@ button.small {
   }
 }
 
-@keyframes shake {
-  25% {
-    transform: translateX(-6px);
-  }
-  75% {
-    transform: translateX(6px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .vinyl.spin,
   .vinyl.spin .seconds,
-  .cover,
-  .shake {
+  .cover {
     animation: none;
   }
 }

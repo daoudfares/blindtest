@@ -6,8 +6,6 @@ import { roundsOf } from './lib/game';
 import type { GameResult, Settings, Track } from './lib/types';
 
 const DEFAULT_SETTINGS: Settings = {
-  mode: 'qcm',
-  teams: ['Équipe 1', 'Équipe 2'],
   rounds: 10,
   duration: 20,
   source: { type: 'top' },
@@ -62,7 +60,6 @@ export function App() {
         {screen.name === 'results' && (
           <Results
             result={screen.result}
-            settings={settings}
             onReplay={() => launch(settings, screen.pool)}
             onNew={() => setScreen({ name: 'setup' })}
           />

@@ -1,5 +1,5 @@
 import { normalize } from './match';
-import type { Mode, Source, Track } from './types';
+import type { Source, Track } from './types';
 
 type Random = () => number;
 
@@ -84,24 +84,10 @@ function speedBonus(remainingMs: number, totalMs: number): number {
   return Math.round(50 * ratio);
 }
 
+/** The most a round can bring: right answer plus the whole speed bonus. */
+export const MAX_POINTS_PER_ROUND = 100;
+
 /** QCM: 50 points for the right answer, up to 50 more for speed. */
 export function qcmPoints(correct: boolean, remainingMs: number, totalMs: number): number {
   return correct ? 50 + speedBonus(remainingMs, totalMs) : 0;
-}
-
-/** Free text: 50 per title or artist, speed bonus only when both are found. */
-export function saisiePoints(
-  title: boolean,
-  artist: boolean,
-  remainingMs: number,
-  totalMs: number,
-): number {
-  const base = (title ? 50 : 0) + (artist ? 50 : 0);
-  return title && artist ? base + speedBonus(remainingMs, totalMs) : base;
-}
-
-export function maxPointsPerRound(mode: Mode): number {
-  if (mode === 'qcm') return 100;
-  if (mode === 'saisie') return 150;
-  return 2;
 }

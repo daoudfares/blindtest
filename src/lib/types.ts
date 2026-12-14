@@ -31,11 +31,7 @@ export type Source =
   /** The fixed list of `special.ts`. */
   | { type: 'special' };
 
-export type Mode = 'qcm' | 'saisie' | 'party';
-
 export interface Settings {
-  mode: Mode;
-  teams: string[];
   /** Number of rounds, or ALL_ROUNDS to play every track of the selection. */
   rounds: number;
   /** Listening time per round, in seconds. */
@@ -45,14 +41,11 @@ export interface Settings {
 
 export interface RoundResult {
   track: Track;
-  /** Points earned this round, one entry per player. */
-  points: number[];
-  titleFound: boolean;
-  artistFound: boolean;
+  /** Points earned this round, 0 for a wrong or missing answer. */
+  points: number;
 }
 
 export interface GameResult {
-  players: string[];
-  totals: number[];
+  score: number;
   rounds: RoundResult[];
 }
