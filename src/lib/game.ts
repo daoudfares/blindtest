@@ -1,5 +1,5 @@
 import { normalize } from './match';
-import type { Mode, Track } from './types';
+import type { Mode, Source, Track } from './types';
 
 type Random = () => number;
 
@@ -46,6 +46,18 @@ export function pickRounds(
   const played = shuffle(pool.filter((track) => avoid.has(track.id)), random);
   const ordered = [...distinctArtistsFirst(fresh), ...distinctArtistsFirst(played)];
   return shuffle(ordered.slice(0, count), random);
+}
+
+/** The tracks of a game. The special list is played whole, in its own order. */
+export function roundsOf(
+  source: Source,
+  pool: Track[],
+  count: number,
+  avoid: ReadonlySet<number> = new Set(),
+  random: Random = Math.random,
+): Track[] {
+  if (source.type === 'special') return [...pool];
+  return pickRounds(pool, Math.min(count, pool.length), avoid, random);
 }
 
 /** The answer plus distractors with different titles, in random order. */

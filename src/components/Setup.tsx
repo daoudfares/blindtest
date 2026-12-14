@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { fetchGenres, loadTracks, searchPlaylists } from '../lib/deezer';
 import { ALL_ROUNDS } from '../lib/game';
+import { SPECIAL_TRACKS } from '../lib/special';
 import { loadSelection, saveSelection } from '../lib/storage';
 import type { Genre, Mode, Playlist, Settings, Source, Track } from '../lib/types';
 import { TrackPicker } from './TrackPicker';
@@ -28,6 +29,7 @@ const TABS: { id: Source['type']; label: string }[] = [
   { id: 'genre', label: 'Genres' },
   { id: 'playlist', label: 'Thème' },
   { id: 'custom', label: 'Mes titres' },
+  { id: 'special', label: 'Liste spéciale' },
 ];
 
 const THEMES = [
@@ -106,9 +108,10 @@ export function Setup({ initial, onStart }: Props) {
   const selectTab = (next: Source['type']) => {
     setTab(next);
     setError(null);
-    if (next === 'top') setSource({ type: 'top' });
+    if (next === 'top' || next === 'special') setSource({ type: next });
     // A personal list is played in full unless the player says otherwise.
-    if (next === 'custom') setRounds(ALL_ROUNDS);
+    // The special list always is.
+    if (next === 'custom' || next === 'special') setRounds(ALL_ROUNDS);
     else if (rounds === ALL_ROUNDS) setRounds(DEFAULT_ROUNDS);
   };
 
@@ -318,36 +321,44 @@ export function Setup({ initial, onStart }: Props) {
         )}
 
         {tab === 'custom' && <TrackPicker selection={selection} onChange={changeSelection} />}
+
+        {tab === 'special' && (
+          <p className="hint">
+            {SPECIAL_TRACKS.length} titres, toujours les mêmes et toujours dans le même ordre.
+          </p>
+        )}
       </section>
 
       <section className="card">
         <h2>3. Réglages</h2>
-        <div className="option">
-          <span>Nombre de manches</span>
-          <div className="segmented">
-            {ROUND_CHOICES.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={rounds === value ? 'selected' : ''}
-                aria-pressed={rounds === value}
-                onClick={() => setRounds(value)}
-              >
-                {value}
-              </button>
-            ))}
-            {tab === 'custom' && (
-              <button
-                type="button"
-                className={rounds === ALL_ROUNDS ? 'selected' : ''}
-                aria-pressed={rounds === ALL_ROUNDS}
-                onClick={() => setRounds(ALL_ROUNDS)}
-              >
-                Tous
-              </button>
-            )}
+        {tab !== 'special' && (
+          <div className="option">
+            <span>Nombre de manches</span>
+            <div className="segmented">
+              {ROUND_CHOICES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={rounds === value ? 'selected' : ''}
+                  aria-pressed={rounds === value}
+                  onClick={() => setRounds(value)}
+                >
+                  {value}
+                </button>
+              ))}
+              {tab === 'custom' && (
+                <button
+                  type="button"
+                  className={rounds === ALL_ROUNDS ? 'selected' : ''}
+                  aria-pressed={rounds === ALL_ROUNDS}
+                  onClick={() => setRounds(ALL_ROUNDS)}
+                >
+                  Tous
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
         <div className="option">
           <span>Temps d'écoute</span>
           <div className="segmented">

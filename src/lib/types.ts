@@ -27,7 +27,9 @@ export type Source =
   | { type: 'top' }
   | { type: 'genre'; genre: Genre }
   | { type: 'playlist'; playlist: Playlist }
-  | { type: 'custom'; tracks: Track[] };
+  | { type: 'custom'; tracks: Track[] }
+  /** The fixed list of `special.ts`. */
+  | { type: 'special' };
 
 export type Mode = 'qcm' | 'saisie' | 'party';
 

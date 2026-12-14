@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Game } from './components/Game';
 import { Results } from './components/Results';
 import { Setup } from './components/Setup';
-import { pickRounds } from './lib/game';
+import { roundsOf } from './lib/game';
 import type { GameResult, Settings, Track } from './lib/types';
 
 const DEFAULT_SETTINGS: Settings = {
@@ -25,8 +25,7 @@ export function App() {
   const gameId = useRef(0);
 
   const launch = (config: Settings, pool: Track[]) => {
-    const count = Math.min(config.rounds, pool.length);
-    const rounds = pickRounds(pool, count, played.current);
+    const rounds = roundsOf(config.source, pool, config.rounds, played.current);
     setScreen({ name: 'game', id: ++gameId.current, pool, rounds });
   };
 

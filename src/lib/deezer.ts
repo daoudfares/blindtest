@@ -1,4 +1,5 @@
 import { normalize } from './match';
+import { SPECIAL_TRACKS } from './special';
 import type { Genre, Playlist, Source, Track } from './types';
 
 // The Deezer API sends no Access-Control-Allow-Origin header, so the browser
@@ -136,6 +137,8 @@ export function loadTracks(source: Source): Promise<Track[]> {
       return playlistTracks(source.playlist);
     case 'custom':
       return Promise.resolve(source.tracks);
+    case 'special':
+      return Promise.resolve([...SPECIAL_TRACKS]);
   }
 }
 

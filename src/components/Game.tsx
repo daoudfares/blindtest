@@ -23,7 +23,8 @@ function freshUrl(
   force = false,
 ): string | Promise<string> {
   const known = cache.get(track.id) ?? track.preview;
-  if (!force && !isExpiring(known)) return known;
+  // The special list comes without links.
+  if (!force && known && !isExpiring(known)) return known;
   return fetchPreview(track.id).then((url) => {
     cache.set(track.id, url);
     return url;
