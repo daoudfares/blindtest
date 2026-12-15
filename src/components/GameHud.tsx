@@ -4,6 +4,8 @@ import type { Outcome } from '../lib/stats';
 /** Above this many rounds, one continuous bar replaces the segments. */
 export const SEGMENT_LIMIT = 20;
 
+const SEGMENT_GLYPHS: Record<Outcome, string> = { right: '✓', wrong: '✕', none: '' };
+
 const OUTCOME_LABELS: Record<Outcome, string> = {
   right: 'bonne réponse',
   wrong: 'mauvaise réponse',
@@ -122,7 +124,10 @@ function Progress({ outcomes, total, current }: { outcomes: Outcome[]; total: nu
             key={i}
             className={`segment ${state}`}
             aria-label={`Manche ${i + 1} : ${outcome ? OUTCOME_LABELS[outcome] : i === current ? 'en cours' : 'à venir'}`}
-          />
+          >
+            {/* A glyph as well as the colour, for colour-blind players. */}
+            {outcome ? SEGMENT_GLYPHS[outcome] : ''}
+          </li>
         );
       })}
     </ol>

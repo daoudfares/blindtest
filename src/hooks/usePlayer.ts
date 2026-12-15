@@ -148,9 +148,10 @@ export function usePlayer(): Player {
       const ticket = ++s.ticket;
       const plain = s.plain as HTMLAudioElement;
       // A suspended context would play the music in silence.
-      if (s.crossOriginFailed || !s.analysed || !(await contextReady())) {
-        return start(plain, url);
-      }
+      const analysed = !s.crossOriginFailed && s.analysed && (await contextReady());
+      // A pause or a newer play during the wait cancels this one.
+      if (ticket !== s.ticket) throw new DOMException('Superseded', 'AbortError');
+      if (!analysed || !s.analysed) return start(plain, url);
       try {
         await start(s.analysed, url);
       } catch (reason) {
@@ -164,6 +165,7 @@ export function usePlayer(): Player {
       unlock,
       play,
       pause(): void {
+        s.ticket++;
         s.current?.pause();
       },
       setVolume(value: number): void {

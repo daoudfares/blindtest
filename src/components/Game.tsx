@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useCountdown } from '../hooks/useCountdown';
 import type { Player } from '../hooks/usePlayer';
 import { fetchPreview, isExpiring } from '../lib/deezer';
@@ -60,7 +60,13 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
   // The reveal waits instead of moving on by itself.
   const [paused, setPaused] = useState(false);
   const attempt = useRef(0);
+  // The attempt already settled, and the one already moved on from: a click,
+  // a key and a timer can land in the same moment, before React re-renders.
+  const settledAttempt = useRef(-1);
+  const advancedAttempt = useRef(-1);
   const urls = useRef(new Map<number, string>());
+  // A hidden tab holds the reveal: nobody is watching.
+  const [hidden, setHidden] = useState(() => document.hidden);
 
   const track = rounds[index];
   const isLast = index + 1 >= rounds.length;
@@ -76,7 +82,12 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
     if (rounds[target].cover) new Image().src = rounds[target].cover;
     const url = freshUrl(urls.current, rounds[target], renewLink);
     const started =
-      typeof url === 'string' ? player.play(url) : url.then((fresh) => player.play(fresh));
+      typeof url === 'string'
+        ? player.play(url)
+        : url.then((fresh) =>
+            // The game may have moved on, or closed, while the link loaded.
+            attempt.current === id ? player.play(fresh) : undefined,
+          );
     started.then(
       () => {
         if (attempt.current !== id) return;
@@ -109,6 +120,8 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
 
   const settle = (picked: number | null, left: number) => {
     if (phase !== 'playing' && phase !== 'error') return;
+    if (settledAttempt.current === attempt.current) return;
+    settledAttempt.current = attempt.current;
     const result = settleRound(track, picked, left, totalMs);
     setSettled(result);
     setResults((list) => [...list, result]);
@@ -128,6 +141,8 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
 
   const next = () => {
     if (phase !== 'reveal') return;
+    if (advancedAttempt.current === attempt.current) return;
+    advancedAttempt.current = attempt.current;
     if (isLast) {
       player.sfx('finish');
       onFinish({ score, rounds: results });
@@ -136,7 +151,23 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
     startRound(index + 1);
   };
 
-  const advanceLeft = useCountdown(ADVANCE_MS, phase === 'reveal' && !paused, index, next);
+  useEffect(() => {
+    const onVisibility = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  const advanceLeft = useCountdown(
+    ADVANCE_MS,
+    phase === 'reveal' && !paused && !hidden,
+    index,
+    next,
+  );
+
+  /** A button clicked with the mouse lets go of the focus, so Enter keeps moving on. */
+  const releaseFocus = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail > 0) event.currentTarget.blur();
+  };
 
   const quit = () => {
     if (window.confirm('Quitter la partie en cours ?')) onQuit();
@@ -144,7 +175,8 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
 
   // One keyboard listener for the whole game.
   const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
-  useEffect(() => {
+  // Before paint: a key pressed as soon as a round shows must see that round.
+  useLayoutEffect(() => {
     onKeyRef.current = (event) => {
       const target = event.target instanceof Element ? event.target : null;
       const command = keyCommand(
@@ -218,7 +250,15 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
       {phase === 'ready' && (
         <div className="panel center">
           <p className="hint">Votre navigateur attend un clic pour lancer le son.</p>
-          <button type="button" className="primary big" onClick={() => startRound(index)}>
+          <button
+            type="button"
+            className="primary big"
+            onClick={() => {
+              // A new gesture: unlock again before playing.
+              player.unlock();
+              startRound(index);
+            }}
+          >
             {results.length === 0 ? '▶ Démarrer' : '▶ Continuer'}
           </button>
         </div>
@@ -258,7 +298,10 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
                 key={choice.id}
                 className={`choice c${i + 1} ${state}`}
                 aria-disabled={revealed || undefined}
-                onClick={() => pick(choice.id)}
+                onClick={(event) => {
+                  if (revealed) releaseFocus(event);
+                  else pick(choice.id);
+                }}
               >
                 <kbd aria-hidden={revealed && state !== 'muted'}>{i + 1}</kbd>
                 {state === 'right' && (
@@ -295,7 +338,10 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
             type="button"
             className="ghost big"
             aria-pressed={paused}
-            onClick={() => setPaused((value) => !value)}
+            onClick={(event) => {
+              releaseFocus(event);
+              setPaused((value) => !value);
+            }}
           >
             {paused ? '▶ Reprendre' : '❚❚ Pause'}
           </button>

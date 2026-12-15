@@ -83,7 +83,13 @@
 
 .segment {
   flex: 1;
-  height: 10px;
+  height: clamp(14px, 1.3vw, 22px);
+  display: grid;
+  place-items: center;
+  font-size: clamp(0.65rem, 0.9vw, 1rem);
+  font-weight: 900;
+  line-height: 1;
+  color: #0e0a1f;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   transition: background 0.3s;
