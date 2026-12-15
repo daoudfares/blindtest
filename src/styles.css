@@ -216,7 +216,6 @@ input::placeholder {
 
 /* ---------- Setup ---------- */
 
-.tabs,
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;

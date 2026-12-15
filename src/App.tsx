@@ -4,6 +4,7 @@ import { Results } from './components/Results';
 import { Setup } from './components/Setup';
 import { usePlayer } from './hooks/usePlayer';
 import { roundsOf } from './lib/game';
+import { loadSettings, saveSettings } from './lib/storage';
 import type { GameResult, Settings, Track } from './lib/types';
 
 const DEFAULT_SETTINGS: Settings = {
@@ -18,7 +19,8 @@ type Screen =
   | { name: 'results'; pool: Track[]; result: GameResult };
 
 export function App() {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  // The last game launched, kept between visits.
+  const [settings, setSettings] = useState(() => loadSettings() ?? DEFAULT_SETTINGS);
   const [screen, setScreen] = useState<Screen>({ name: 'setup' });
   const played = useRef(new Set<number>());
   const gameId = useRef(0);
@@ -33,6 +35,7 @@ export function App() {
   const start = (config: Settings, pool: Track[]) => {
     played.current = new Set();
     setSettings(config);
+    saveSettings(config);
     launch(config, pool);
   };
 
@@ -54,7 +57,7 @@ export function App() {
       )}
 
       <main>
-        {screen.name === 'setup' && <Setup initial={settings} onStart={start} />}
+        {screen.name === 'setup' && <Setup initial={settings} onStart={start} onUnlock={player.unlock} />}
         {screen.name === 'game' && (
           <Game
             key={screen.id}
@@ -72,7 +75,10 @@ export function App() {
         {screen.name === 'results' && (
           <Results
             result={screen.result}
-            onReplay={() => launch(settings, screen.pool)}
+            onReplay={() => {
+              player.unlock();
+              launch(settings, screen.pool);
+            }}
             onNew={() => setScreen({ name: 'setup' })}
           />
         )}

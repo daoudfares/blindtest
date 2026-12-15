@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { fetchGenres, loadTracks, searchPlaylists } from '../lib/deezer';
 import { ALL_ROUNDS } from '../lib/game';
+import { SEPARATOR, roundsLabel, settingsSummary } from '../lib/labels';
 import { SPECIAL_TRACKS } from '../lib/special';
 import { loadSelection, saveSelection } from '../lib/storage';
 import type { Genre, Playlist, Settings, Source, Track } from '../lib/types';
 import { TrackPicker } from './TrackPicker';
 
-const TABS: { id: Source['type']; label: string }[] = [
-  { id: 'top', label: 'Top du moment' },
-  { id: 'genre', label: 'Genres' },
-  { id: 'playlist', label: 'Thème' },
-  { id: 'custom', label: 'Mes titres' },
-  { id: 'special', label: 'Liste spéciale' },
+const TABS: { id: Source['type']; label: string; icon: string }[] = [
+  { id: 'top', label: 'Top du moment', icon: '🔥' },
+  { id: 'genre', label: 'Genres', icon: '🎸' },
+  { id: 'playlist', label: 'Thème', icon: '🔎' },
+  { id: 'custom', label: 'Mes titres', icon: '⭐' },
+  { id: 'special', label: 'Liste spéciale', icon: '🎁' },
 ];
 
 const THEMES = [
@@ -40,9 +41,11 @@ function messageOf(error: unknown): string {
 interface Props {
   initial: Settings;
   onStart(settings: Settings, pool: Track[]): void;
+  /** Lets the browser play sound later: called first thing in the click on "Jouer". */
+  onUnlock(): void;
 }
 
-export function Setup({ initial, onStart }: Props) {
+export function Setup({ initial, onStart, onUnlock }: Props) {
   const [rounds, setRounds] = useState(initial.rounds);
   const [duration, setDuration] = useState(initial.duration);
   // Chosen chart, genre or playlist. The "Mes titres" tab uses `selection` instead.
@@ -53,7 +56,11 @@ export function Setup({ initial, onStart }: Props) {
   const [tab, setTab] = useState<Source['type']>(initial.source.type);
   const [genres, setGenres] = useState<Genre[] | null>(null);
   const [query, setQuery] = useState('');
-  const [playlists, setPlaylists] = useState<Playlist[] | null>(null);
+  // The playlist of the last game shows as the current choice, without
+  // running again the search that led to it.
+  const [playlists, setPlaylists] = useState<Playlist[] | null>(
+    initial.source.type === 'playlist' ? [initial.source.playlist] : null,
+  );
   const [searching, setSearching] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +124,8 @@ export function Setup({ initial, onStart }: Props) {
   };
 
   const start = async () => {
+    // Before any await: the click must still be "fresh" for the browser.
+    onUnlock();
     const chosen: Source = tab === 'custom' ? { type: 'custom', tracks: selection } : source;
     const settings: Settings = { rounds, duration, source: chosen };
     setStarting(true);
@@ -142,30 +151,69 @@ export function Setup({ initial, onStart }: Props) {
         : `Ajoutez au moins ${MIN_TRACKS} titres.`;
   const selectedGenre = source.type === 'genre' ? source.genre.id : null;
   const selectedPlaylist = source.type === 'playlist' ? source.playlist.id : null;
+  const tabLabel = TABS.find((item) => item.id === tab)?.label ?? '';
+  const timing = [roundsLabel(rounds), `${duration} s`].join(SEPARATOR);
+  const summary = sourceReady
+    ? settingsSummary({
+        rounds,
+        duration,
+        source: tab === 'custom' ? { type: 'custom', tracks: selection } : source,
+      })
+    : [tabLabel, timing].join(SEPARATOR);
+  const tabHint: Record<Source['type'], string> = {
+    top: 'Les plus écoutés',
+    genre: selectedGenre && source.type === 'genre' ? source.genre.name : 'Pop, rap, rock…',
+    playlist:
+      selectedPlaylist && source.type === 'playlist' ? source.playlist.title : 'Une époque, un thème',
+    custom: `${selection.length} titre${selection.length > 1 ? 's' : ''}`,
+    special: `${SPECIAL_TRACKS.length} titres fixes`,
+  };
 
   return (
     <div className="setup">
-      <section className="card">
-        <h2>1. Musique</h2>
-        <div className="tabs" role="tablist">
+      <section className="hero">
+        <button
+          type="button"
+          className="play-hero"
+          disabled={!sourceReady || starting}
+          onClick={() => void start()}
+        >
+          <span className="play-icon" aria-hidden="true">
+            ▶
+          </span>
+          {starting ? 'Préparation…' : 'Jouer'}
+        </button>
+        <p className="hero-summary">{summary}</p>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {!sourceReady && !error && <p className="hint">{missingSource}</p>}
+      </section>
+
+      <section className="sources" aria-label="Musique">
+        <div className="source-tiles" role="tablist" aria-label="Source de la musique">
           {TABS.map((item) => (
             <button
               key={item.id}
               type="button"
               role="tab"
               aria-selected={tab === item.id}
-              className={tab === item.id ? 'selected' : ''}
+              className={`source-tile s-${item.id} ${tab === item.id ? 'selected' : ''}`}
               onClick={() => selectTab(item.id)}
             >
-              {item.label}
+              <span className="source-icon" aria-hidden="true">
+                {item.icon}
+              </span>
+              <strong>{item.label}</strong>
+              <small>{tabHint[item.id]}</small>
             </button>
           ))}
         </div>
 
-        {tab === 'top' && <p className="hint">Les titres les plus écoutés en ce moment.</p>}
-
         {tab === 'genre' && (
-          <div className="chips">
+          <div className="chips source-panel">
             {!genres && !error && <p className="hint">Chargement des genres…</p>}
             {genres?.map((genre) => (
               <button
@@ -182,7 +230,7 @@ export function Setup({ initial, onStart }: Props) {
         )}
 
         {tab === 'playlist' && (
-          <>
+          <div className="source-panel">
             <form className="search" onSubmit={submitSearch}>
               <input
                 value={query}
@@ -225,83 +273,74 @@ export function Setup({ initial, onStart }: Props) {
                 ))}
               </div>
             )}
-          </>
+          </div>
         )}
 
-        {tab === 'custom' && <TrackPicker selection={selection} onChange={changeSelection} />}
+        {tab === 'custom' && (
+          <div className="source-panel">
+            <TrackPicker selection={selection} onChange={changeSelection} />
+          </div>
+        )}
 
         {tab === 'special' && (
-          <p className="hint">
+          <p className="hint source-panel">
             {SPECIAL_TRACKS.length} titres, toujours les mêmes et toujours dans le même ordre.
           </p>
         )}
       </section>
 
-      <section className="card">
-        <h2>2. Réglages</h2>
-        {tab !== 'special' && (
+      <details className="settings">
+        <summary>
+          <span>Réglages</span>
+          <span className="settings-values">{timing}</span>
+        </summary>
+        <div className="settings-body">
+          {tab !== 'special' && (
+            <div className="option">
+              <span>Nombre de manches</span>
+              <div className="segmented">
+                {ROUND_CHOICES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={rounds === value ? 'selected' : ''}
+                    aria-pressed={rounds === value}
+                    onClick={() => setRounds(value)}
+                  >
+                    {value}
+                  </button>
+                ))}
+                {tab === 'custom' && (
+                  <button
+                    type="button"
+                    className={rounds === ALL_ROUNDS ? 'selected' : ''}
+                    aria-pressed={rounds === ALL_ROUNDS}
+                    onClick={() => setRounds(ALL_ROUNDS)}
+                  >
+                    Tous
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <div className="option">
-            <span>Nombre de manches</span>
+            <span>Temps d'écoute</span>
             <div className="segmented">
-              {ROUND_CHOICES.map((value) => (
+              {DURATION_CHOICES.map((value) => (
                 <button
                   key={value}
                   type="button"
-                  className={rounds === value ? 'selected' : ''}
-                  aria-pressed={rounds === value}
-                  onClick={() => setRounds(value)}
+                  className={duration === value ? 'selected' : ''}
+                  aria-pressed={duration === value}
+                  onClick={() => setDuration(value)}
                 >
-                  {value}
+                  {value} s
                 </button>
               ))}
-              {tab === 'custom' && (
-                <button
-                  type="button"
-                  className={rounds === ALL_ROUNDS ? 'selected' : ''}
-                  aria-pressed={rounds === ALL_ROUNDS}
-                  onClick={() => setRounds(ALL_ROUNDS)}
-                >
-                  Tous
-                </button>
-              )}
             </div>
           </div>
-        )}
-        <div className="option">
-          <span>Temps d'écoute</span>
-          <div className="segmented">
-            {DURATION_CHOICES.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={duration === value ? 'selected' : ''}
-                aria-pressed={duration === value}
-                onClick={() => setDuration(value)}
-              >
-                {value} s
-              </button>
-            ))}
-          </div>
         </div>
-      </section>
-
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {!sourceReady && !error && (
-        <p className="hint center">{missingSource}</p>
-      )}
-
-      <button
-        type="button"
-        className="primary big"
-        disabled={!sourceReady || starting}
-        onClick={() => void start()}
-      >
-        {starting ? 'Préparation…' : 'Lancer le blind test'}
-      </button>
+      </details>
     </div>
   );
 }
