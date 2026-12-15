@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCountdown } from '../hooks/useCountdown';
-import { usePlayer } from '../hooks/usePlayer';
+import type { Player } from '../hooks/usePlayer';
 import { fetchPreview, isExpiring } from '../lib/deezer';
 import { buildChoices, settleRound } from '../lib/game';
 import type { GameResult, RoundResult, Settings, Track } from '../lib/types';
@@ -30,6 +30,7 @@ function freshUrl(
 }
 
 interface Props {
+  player: Player;
   settings: Settings;
   /** Every track of the selection, used to build wrong QCM answers. */
   pool: Track[];
@@ -38,9 +39,8 @@ interface Props {
   onQuit(): void;
 }
 
-export function Game({ settings, pool, rounds, onFinish, onQuit }: Props) {
+export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props) {
   const totalMs = settings.duration * 1000;
-  const player = usePlayer();
 
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('ready');

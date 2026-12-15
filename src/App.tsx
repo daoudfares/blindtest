@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Game } from './components/Game';
 import { Results } from './components/Results';
 import { Setup } from './components/Setup';
+import { usePlayer } from './hooks/usePlayer';
 import { roundsOf } from './lib/game';
 import type { GameResult, Settings, Track } from './lib/types';
 
@@ -21,6 +22,8 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'setup' });
   const played = useRef(new Set<number>());
   const gameId = useRef(0);
+  // Outlives each game, so later extracts can start without a click.
+  const player = usePlayer();
 
   const launch = (config: Settings, pool: Track[]) => {
     const rounds = roundsOf(config.source, pool, config.rounds, played.current);
@@ -34,6 +37,7 @@ export function App() {
   };
 
   const finish = (pool: Track[], result: GameResult) => {
+    player.pause();
     for (const round of result.rounds) played.current.add(round.track.id);
     setScreen({ name: 'results', pool, result });
   };
@@ -50,11 +54,15 @@ export function App() {
         {screen.name === 'game' && (
           <Game
             key={screen.id}
+            player={player}
             settings={settings}
             pool={screen.pool}
             rounds={screen.rounds}
             onFinish={(result) => finish(screen.pool, result)}
-            onQuit={() => setScreen({ name: 'setup' })}
+            onQuit={() => {
+              player.pause();
+              setScreen({ name: 'setup' });
+            }}
           />
         )}
         {screen.name === 'results' && (
