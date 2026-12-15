@@ -1,0 +1,142 @@
+/* ---------- Results screen ---------- */
+
+.results-head h2 {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+}
+
+.final-score {
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+
+.final-score strong {
+  font-size: clamp(3rem, 8vw, 4.5rem);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.record {
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.record.new {
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+  color: #fff;
+  animation: pop 0.4s ease-out;
+}
+
+.stats {
+  width: 100%;
+  margin: 4px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.stats dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stats dd small {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-manual {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.share-manual textarea {
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  font: inherit;
+}
+
+.recap-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+}
+
+.recap-right .recap-mark {
+  background: rgba(52, 211, 153, 0.2);
+  color: var(--good);
+}
+
+.recap-wrong .recap-mark {
+  background: rgba(251, 113, 133, 0.2);
+  color: var(--bad);
+}
+
+.recap-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+
+.recap-points {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.recap-points.good {
+  color: var(--good);
+}
+
+.recap-time {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record.new {
+    animation: none;
+  }
+}

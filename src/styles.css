@@ -374,17 +374,7 @@ button.small {
   gap: 10px;
 }
 
-/* ---------- Results ---------- */
-
-.final-score {
-  font-size: 1.2rem;
-  color: var(--muted);
-}
-
-.final-score strong {
-  font-size: 3rem;
-  color: var(--text);
-}
+/* ---------- Track lists (picker and results) ---------- */
 
 .recap {
   list-style: none;
@@ -429,14 +419,3 @@ button.small {
   color: var(--muted);
   font-size: 0.9rem;
 }
-
-.recap-points {
-  color: var(--muted);
-  font-weight: 700;
-  text-align: right;
-}
-
-.recap-points.good {
-  color: var(--good);
-}
-

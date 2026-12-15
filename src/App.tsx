@@ -4,7 +4,9 @@ import { Results } from './components/Results';
 import { Setup } from './components/Setup';
 import { usePlayer } from './hooks/usePlayer';
 import { roundsOf } from './lib/game';
-import { loadSettings, saveSettings } from './lib/storage';
+import { sourceLabel } from './lib/labels';
+import { compareRecord, recordKey } from './lib/records';
+import { loadRecord, loadSettings, saveRecord, saveSettings } from './lib/storage';
 import type { GameResult, Settings, Track } from './lib/types';
 
 const DEFAULT_SETTINGS: Settings = {
@@ -16,7 +18,7 @@ const DEFAULT_SETTINGS: Settings = {
 type Screen =
   | { name: 'setup' }
   | { name: 'game'; id: number; pool: Track[]; rounds: Track[] }
-  | { name: 'results'; pool: Track[]; result: GameResult };
+  | { name: 'results'; pool: Track[]; result: GameResult; previousRecord: number | null };
 
 export function App() {
   // The last game launched, kept between visits.
@@ -42,7 +44,11 @@ export function App() {
   const finish = (pool: Track[], result: GameResult) => {
     player.pause();
     for (const round of result.rounds) played.current.add(round.track.id);
-    setScreen({ name: 'results', pool, result });
+    // Once per game: this runs from an event, not from a render.
+    const key = recordKey(settings.source, result.rounds.length, settings.duration);
+    const previousRecord = loadRecord(key);
+    saveRecord(key, compareRecord(previousRecord, result.score).best);
+    setScreen({ name: 'results', pool, result, previousRecord });
   };
 
   const inGame = screen.name === 'game';
@@ -75,6 +81,8 @@ export function App() {
         {screen.name === 'results' && (
           <Results
             result={screen.result}
+            label={sourceLabel(settings.source)}
+            previousRecord={screen.previousRecord}
             onReplay={() => {
               player.unlock();
               launch(settings, screen.pool);
