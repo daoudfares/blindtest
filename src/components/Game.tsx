@@ -3,12 +3,18 @@ import { useCountdown } from '../hooks/useCountdown';
 import type { Player } from '../hooks/usePlayer';
 import { fetchPreview, isExpiring } from '../lib/deezer';
 import { buildChoices, settleRound } from '../lib/game';
+import { keyCommand, type GamePhase } from '../lib/keys';
+import { isAutoplayBlocked } from '../lib/playback';
+import { currentStreak, outcomeOf } from '../lib/stats';
 import type { GameResult, RoundResult, Settings, Track } from '../lib/types';
+import { GameHud } from './GameHud';
 
-type Phase = 'ready' | 'loading' | 'playing' | 'reveal' | 'error';
+/** Time the reveal stays on screen before the next round starts. */
+export const ADVANCE_MS = 5000;
 
 const RING_RADIUS = 94;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+const CONTROLS = 'button, a, input, select, textarea, summary';
 
 /**
  * A preview link that is still valid. Deezer links expire after 15 minutes,
@@ -43,28 +49,15 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
   const totalMs = settings.duration * 1000;
 
   const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<Phase>('ready');
+  const [phase, setPhase] = useState<GamePhase>('loading');
   const [score, setScore] = useState(0);
   const [results, setResults] = useState<RoundResult[]>([]);
   // The result of the round on screen, once it is settled.
   const [settled, setSettled] = useState<RoundResult | null>(null);
+  // The reveal waits instead of moving on by itself.
+  const [paused, setPaused] = useState(false);
   const attempt = useRef(0);
   const urls = useRef(new Map<number, string>());
-  // False until the first extract has a valid link.
-  const [prepared, setPrepared] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve()
-      .then(() => freshUrl(urls.current, rounds[0]))
-      .catch(() => undefined) // a failure shows up when the round starts
-      .then(() => {
-        if (!cancelled) setPrepared(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [rounds]);
 
   const track = rounds[index];
   const isLast = index + 1 >= rounds.length;
@@ -75,6 +68,7 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
     setIndex(target);
     setPhase('loading');
     setSettled(null);
+    setPaused(false);
     const url = freshUrl(urls.current, rounds[target], renewLink);
     const started =
       typeof url === 'string' ? player.play(url) : url.then((fresh) => player.play(fresh));
@@ -90,90 +84,96 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
             .catch(() => undefined);
         }
       },
-      () => {
-        if (attempt.current === id) setPhase('error');
+      (reason) => {
+        if (attempt.current !== id) return;
+        // The browser wants a click before playing: show a button for it.
+        setPhase(isAutoplayBlocked(reason) ? 'ready' : 'error');
       },
     );
   };
 
+  // The first extract starts as soon as the game opens: the click on "Jouer"
+  // unlocked the sound.
+  useEffect(() => {
+    startRound(0);
+    return () => {
+      attempt.current++;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const settle = (picked: number | null, left: number) => {
-    setSettled(settleRound(track, picked, left, totalMs));
+    if (phase !== 'playing' && phase !== 'error') return;
+    const result = settleRound(track, picked, left, totalMs);
+    setSettled(result);
+    setResults((list) => [...list, result]);
+    setScore((value) => value + result.points);
     setPhase('reveal');
+    // A focused tile or button would catch the next Enter or Space.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
   const remaining = useCountdown(totalMs, phase === 'playing', index, () => settle(null, 0));
 
   const pick = (id: number) => {
-    if (phase !== 'playing') return;
-    settle(id, remaining);
+    if (phase === 'playing') settle(id, remaining);
   };
 
-  const gained = settled?.points ?? 0;
-  const picked = settled?.picked ?? null;
-  const liveScore = score + (phase === 'reveal' ? gained : 0);
-
   const next = () => {
-    const result = settled ?? settleRound(track, null, 0, totalMs);
-    const nextScore = score + result.points;
-    const nextResults = [...results, result];
+    if (phase !== 'reveal') return;
     if (isLast) {
-      player.pause();
-      onFinish({ score: nextScore, rounds: nextResults });
+      onFinish({ score, rounds: results });
       return;
     }
-    setScore(nextScore);
-    setResults(nextResults);
     startRound(index + 1);
   };
 
+  const advanceLeft = useCountdown(ADVANCE_MS, phase === 'reveal' && !paused, index, next);
+
   const quit = () => {
-    if (phase === 'ready' || window.confirm('Quitter la partie en cours ?')) onQuit();
+    if (window.confirm('Quitter la partie en cours ?')) onQuit();
   };
 
-  // QCM shortcuts: keys 1 to 4.
-  const pickRef = useRef(pick);
+  // One keyboard listener for the whole game.
+  const onKeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
-    pickRef.current = pick;
+    onKeyRef.current = (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const command = keyCommand(
+        { key: event.key, repeat: event.repeat, fromControl: Boolean(target?.closest(CONTROLS)) },
+        phase,
+        choices.length,
+      );
+      if (!command) return;
+      event.preventDefault();
+      if (command.type === 'pick') pick(choices[command.index].id);
+      else if (command.type === 'next') next();
+      else setPaused((value) => !value);
+    };
   });
   useEffect(() => {
-    if (phase !== 'playing') return;
-    const onKey = (event: KeyboardEvent) => {
-      const position = Number(event.key);
-      if (position >= 1 && position <= choices.length) pickRef.current(choices[position - 1].id);
-    };
+    const onKey = (event: KeyboardEvent) => onKeyRef.current(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, choices]);
+  }, []);
 
   const revealed = phase === 'reveal';
+  const showTiles = phase === 'playing' || revealed;
 
   return (
-    <div className="game">
-      <div className="game-bar">
-        <span className="round-count">
-          Manche <strong>{index + 1}</strong> / {rounds.length}
-        </span>
-        <div className="scores">
-          <span className="score">
-            <strong>{liveScore}</strong>
-            <span>pts</span>
-          </span>
-        </div>
-        <label className="volume">
-          <span>Volume</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={player.volume}
-            onChange={(event) => player.setVolume(Number(event.target.value))}
-          />
-        </label>
-        <button type="button" className="ghost" onClick={quit}>
-          Quitter
-        </button>
-      </div>
+    <div className={`game phase-${phase}`}>
+      <GameHud
+        outcomes={results.map(outcomeOf)}
+        total={rounds.length}
+        current={index}
+        streak={currentStreak(results)}
+        score={score}
+        volume={player.volume}
+        onVolume={player.setVolume}
+        sfxMuted={player.sfxMuted}
+        onSfxMuted={player.setSfxMuted}
+        onQuit={quit}
+      />
 
       <Stage
         track={track}
@@ -183,16 +183,19 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
         totalMs={totalMs}
       />
 
+      {revealed && (
+        <div className="answer" aria-live="polite">
+          <strong>{track.title}</strong>
+          <span>{track.artist}</span>
+          {settled?.picked === null && <em className="timeout">Temps écoulé</em>}
+        </div>
+      )}
+
       {phase === 'ready' && (
         <div className="panel center">
-          <p className="hint">{rounds.length} extraits à reconnaître. Montez le son !</p>
-          <button
-            type="button"
-            className="primary big"
-            disabled={!prepared}
-            onClick={() => startRound(0)}
-          >
-            {prepared ? '▶ Démarrer' : 'Préparation…'}
+          <p className="hint">Votre navigateur attend un clic pour lancer le son.</p>
+          <button type="button" className="primary big" onClick={() => startRound(index)}>
+            {results.length === 0 ? '▶ Démarrer' : '▶ Continuer'}
           </button>
         </div>
       )}
@@ -215,48 +218,52 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
         </div>
       )}
 
-      {phase === 'playing' && (
-        <div className="panel choices">
-          {choices.map((choice, i) => (
-            <button type="button" key={choice.id} className="choice" onClick={() => pick(choice.id)}>
-              <kbd>{i + 1}</kbd>
-              <span>
-                <strong>{choice.title}</strong>
-                <small>{choice.artist}</small>
-              </span>
-            </button>
-          ))}
+      {showTiles && (
+        <div className="choices">
+          {choices.map((choice, i) => {
+            const state = !revealed
+              ? ''
+              : choice.id === track.id
+                ? 'right'
+                : choice.id === settled?.picked
+                  ? 'wrong'
+                  : 'muted';
+            return (
+              <button
+                type="button"
+                key={choice.id}
+                className={`choice c${i + 1} ${state}`}
+                aria-disabled={revealed || undefined}
+                onClick={() => pick(choice.id)}
+              >
+                <kbd>{i + 1}</kbd>
+                <span>
+                  <strong>{choice.title}</strong>
+                  <small>{choice.artist}</small>
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
       {revealed && (
-        <div className="panel center">
-          <div className="answer">
-            <strong>{track.title}</strong>
-            <span>{track.artist}</span>
-          </div>
-
-          <div className="choices">
-            {choices.map((choice) => {
-              const state =
-                choice.id === track.id ? 'right' : choice.id === picked ? 'wrong' : 'muted';
-              return (
-                <div key={choice.id} className={`choice ${state}`}>
-                  <span>
-                    <strong>{choice.title}</strong>
-                    <small>{choice.artist}</small>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <p className={`gain ${gained > 0 ? 'good' : 'bad'}`}>
-            {gained > 0 ? `+${gained} points` : 'Aucun point'}
-          </p>
-
-          <button type="button" className="primary big" autoFocus onClick={next}>
+        <div className="reveal-actions">
+          <button
+            type="button"
+            className="primary big next"
+            style={{ '--advance': String(advanceLeft / ADVANCE_MS) } as React.CSSProperties}
+            onClick={next}
+          >
             {isLast ? 'Voir le résultat' : 'Manche suivante'}
+          </button>
+          <button
+            type="button"
+            className="ghost big"
+            aria-pressed={paused}
+            onClick={() => setPaused((value) => !value)}
+          >
+            {paused ? 'Reprendre' : 'Pause'}
           </button>
         </div>
       )}

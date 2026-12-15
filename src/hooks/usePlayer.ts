@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { isAutoplayBlocked } from '../lib/playback';
+import { canFallBack } from '../lib/playback';
 import { playSfx, type SfxName } from '../lib/sfx';
 import { loadSfxMuted, saveSfxMuted } from '../lib/storage';
 
@@ -77,6 +77,8 @@ export function usePlayer(): Player {
     current: null as HTMLAudioElement | null,
     /** Cross-origin playback failed once: use the plain element from now on. */
     crossOriginFailed: false,
+    /** Counts plays, to tell a failure from an interruption by a newer one. */
+    ticket: 0,
     volume: DEFAULT_VOLUME,
     sfxMuted: loadSfxMuted(),
   });
@@ -143,6 +145,7 @@ export function usePlayer(): Player {
     const play = async (url: string): Promise<void> => {
       // Unlocking again outside a gesture would only reload the silence.
       if (!s.plain) unlock();
+      const ticket = ++s.ticket;
       const plain = s.plain as HTMLAudioElement;
       // A suspended context would play the music in silence.
       if (s.crossOriginFailed || !s.analysed || !(await contextReady())) {
@@ -151,7 +154,7 @@ export function usePlayer(): Player {
       try {
         await start(s.analysed, url);
       } catch (reason) {
-        if (isAutoplayBlocked(reason)) throw reason;
+        if (!canFallBack(reason, ticket !== s.ticket)) throw reason;
         s.crossOriginFailed = true;
         await start(plain, url);
       }

@@ -42,12 +42,16 @@ export function App() {
     setScreen({ name: 'results', pool, result });
   };
 
+  const inGame = screen.name === 'game';
+
   return (
-    <div className="app">
-      <header className="brand">
-        <span className="brand-disc" aria-hidden="true" />
-        <h1>Blind Test</h1>
-      </header>
+    <div className={`app ${inGame ? 'in-game' : ''}`}>
+      {!inGame && (
+        <header className="brand">
+          <span className="brand-disc" aria-hidden="true" />
+          <h1>Blind Test</h1>
+        </header>
+      )}
 
       <main>
         {screen.name === 'setup' && <Setup initial={settings} onStart={start} />}
@@ -74,13 +78,15 @@ export function App() {
         )}
       </main>
 
-      <footer className="credits">
-        Extraits de 30 secondes fournis par{' '}
-        <a href="https://www.deezer.com" target="_blank" rel="noreferrer">
-          Deezer
-        </a>
-        .
-      </footer>
+      {!inGame && (
+        <footer className="credits">
+          Extraits de 30 secondes fournis par{' '}
+          <a href="https://www.deezer.com" target="_blank" rel="noreferrer">
+            Deezer
+          </a>
+          .
+        </footer>
+      )}
     </div>
   );
 }
