@@ -5,16 +5,19 @@ import { fetchPreview, isExpiring } from '../lib/deezer';
 import { buildChoices, settleRound } from '../lib/game';
 import { keyCommand, type GamePhase } from '../lib/keys';
 import { isAutoplayBlocked } from '../lib/playback';
-import { currentStreak, outcomeOf } from '../lib/stats';
+import { currentStreak, outcomeOf, type Outcome } from '../lib/stats';
+import type { SfxName } from '../lib/sfx';
 import type { GameResult, RoundResult, Settings, Track } from '../lib/types';
 import { GameHud } from './GameHud';
+import { Stage } from './Stage';
+import { Wave } from './Wave';
 
 /** Time the reveal stays on screen before the next round starts. */
 export const ADVANCE_MS = 5000;
 
-const RING_RADIUS = 94;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const CONTROLS = 'button, a, input, select, textarea, summary';
+
+const SOUNDS: Record<Outcome, SfxName> = { right: 'right', wrong: 'wrong', none: 'timeout' };
 
 /**
  * A preview link that is still valid. Deezer links expire after 15 minutes,
@@ -69,6 +72,8 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
     setPhase('loading');
     setSettled(null);
     setPaused(false);
+    // Load the cover now, hidden, so the reveal shows it at once.
+    if (rounds[target].cover) new Image().src = rounds[target].cover;
     const url = freshUrl(urls.current, rounds[target], renewLink);
     const started =
       typeof url === 'string' ? player.play(url) : url.then((fresh) => player.play(fresh));
@@ -109,6 +114,8 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
     setResults((list) => [...list, result]);
     setScore((value) => value + result.points);
     setPhase('reveal');
+    // A round skipped after a playback error gets no sound.
+    if (phase === 'playing') player.sfx(SOUNDS[outcomeOf(result)]);
     // A focused tile or button would catch the next Enter or Space.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
@@ -122,6 +129,7 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
   const next = () => {
     if (phase !== 'reveal') return;
     if (isLast) {
+      player.sfx('finish');
       onFinish({ score, rounds: results });
       return;
     }
@@ -159,15 +167,26 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
 
   const revealed = phase === 'reveal';
   const showTiles = phase === 'playing' || revealed;
+  const outcome = settled ? outcomeOf(settled) : null;
 
   return (
     <div className={`game phase-${phase}`}>
+      {revealed && track.cover && (
+        <div
+          key={track.id}
+          className="ambiance"
+          style={{ backgroundImage: `url("${track.cover}")` }}
+          aria-hidden="true"
+        />
+      )}
+
       <GameHud
         outcomes={results.map(outcomeOf)}
         total={rounds.length}
         current={index}
         streak={currentStreak(results)}
         score={score}
+        gain={revealed && settled && settled.points > 0 ? settled.points : null}
         volume={player.volume}
         onVolume={player.setVolume}
         sfxMuted={player.sfxMuted}
@@ -175,21 +194,26 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
         onQuit={quit}
       />
 
-      <Stage
-        track={track}
-        revealed={revealed}
-        spinning={phase === 'playing'}
-        remaining={remaining}
-        totalMs={totalMs}
-      />
-
-      {revealed && (
-        <div className="answer" aria-live="polite">
-          <strong>{track.title}</strong>
-          <span>{track.artist}</span>
-          {settled?.picked === null && <em className="timeout">Temps écoulé</em>}
-        </div>
-      )}
+      <section className={`stage-area ${outcome ? `is-${outcome}` : ''}`}>
+        <Stage
+          track={track}
+          revealed={revealed}
+          spinning={phase === 'playing'}
+          remaining={remaining}
+          totalMs={totalMs}
+        />
+        {revealed ? (
+          <div className="answer" aria-live="polite">
+            {outcome === 'none' && <em className="verdict timeout">Temps écoulé</em>}
+            {outcome === 'right' && <em className="verdict right">Bien joué !</em>}
+            {outcome === 'wrong' && <em className="verdict wrong">Raté…</em>}
+            <strong>{track.title}</strong>
+            <span>{track.artist}</span>
+          </div>
+        ) : (
+          <Wave getAnalyser={player.getAnalyser} active={phase === 'playing'} />
+        )}
+      </section>
 
       {phase === 'ready' && (
         <div className="panel center">
@@ -236,8 +260,18 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
                 aria-disabled={revealed || undefined}
                 onClick={() => pick(choice.id)}
               >
-                <kbd>{i + 1}</kbd>
-                <span>
+                <kbd aria-hidden={revealed && state !== 'muted'}>{i + 1}</kbd>
+                {state === 'right' && (
+                  <span className="mark" aria-label="Bonne réponse">
+                    ✓
+                  </span>
+                )}
+                {state === 'wrong' && (
+                  <span className="mark" aria-label="Votre réponse, fausse">
+                    ✕
+                  </span>
+                )}
+                <span className="choice-text">
                   <strong>{choice.title}</strong>
                   <small>{choice.artist}</small>
                 </span>
@@ -251,7 +285,7 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
         <div className="reveal-actions">
           <button
             type="button"
-            className="primary big next"
+            className={`primary big next ${paused ? 'paused' : ''}`}
             style={{ '--advance': String(advanceLeft / ADVANCE_MS) } as React.CSSProperties}
             onClick={next}
           >
@@ -263,44 +297,8 @@ export function Game({ player, settings, pool, rounds, onFinish, onQuit }: Props
             aria-pressed={paused}
             onClick={() => setPaused((value) => !value)}
           >
-            {paused ? 'Reprendre' : 'Pause'}
+            {paused ? '▶ Reprendre' : '❚❚ Pause'}
           </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface StageProps {
-  track: Track;
-  revealed: boolean;
-  spinning: boolean;
-  remaining: number;
-  totalMs: number;
-}
-
-function Stage({ track, revealed, spinning, remaining, totalMs }: StageProps) {
-  const ratio = remaining / totalMs;
-  return (
-    <div className="stage">
-      <svg className={`ring ${ratio < 0.25 ? 'low' : ''}`} viewBox="0 0 200 200" aria-hidden="true">
-        <circle className="ring-track" cx="100" cy="100" r={RING_RADIUS} />
-        <circle
-          className="ring-progress"
-          cx="100"
-          cy="100"
-          r={RING_RADIUS}
-          strokeDasharray={RING_LENGTH}
-          strokeDashoffset={RING_LENGTH * (1 - ratio)}
-        />
-      </svg>
-      {revealed && track.cover ? (
-        <img className="cover" src={track.cover} alt={`Pochette de ${track.album}`} />
-      ) : (
-        <div className={`vinyl ${spinning ? 'spin' : ''}`}>
-          <span className="seconds" aria-label="Secondes restantes">
-            {revealed ? '♪' : Math.ceil(remaining / 1000)}
-          </span>
         </div>
       )}
     </div>

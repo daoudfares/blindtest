@@ -1,3 +1,4 @@
+import { useCountUp } from '../hooks/useCountUp';
 import type { Outcome } from '../lib/stats';
 
 /** Above this many rounds, one continuous bar replaces the segments. */
@@ -17,6 +18,8 @@ export interface GameHudProps {
   current: number;
   streak: number;
   score: number;
+  /** Points just won, shown flying to the score; null otherwise. */
+  gain: number | null;
   volume: number;
   onVolume(value: number): void;
   sfxMuted: boolean;
@@ -30,12 +33,14 @@ export function GameHud({
   current,
   streak,
   score,
+  gain,
   volume,
   onVolume,
   sfxMuted,
   onSfxMuted,
   onQuit,
 }: GameHudProps) {
+  const shown = useCountUp(score);
   return (
     <header className="hud">
       <div className="hud-progress">
@@ -51,8 +56,14 @@ export function GameHud({
         </span>
       )}
 
-      <span className="hud-score" aria-live="polite">
-        <strong>{score}</strong> <span>pts</span>
+      <span className="hud-score">
+        <strong aria-hidden="true">{shown}</strong>
+        <span className="sr-only">{score}</span> <span>pts</span>
+        {gain !== null && (
+          <span key={outcomes.length} className="hud-gain" aria-hidden="true">
+            +{gain}
+          </span>
+        )}
       </span>
 
       <details className="hud-menu">
