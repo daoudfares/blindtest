@@ -1,5 +1,5 @@
 import { normalize } from './match';
-import type { Source, Track } from './types';
+import type { RoundResult, Source, Track } from './types';
 
 type Random = () => number;
 
@@ -90,4 +90,20 @@ export const MAX_POINTS_PER_ROUND = 100;
 /** QCM: 50 points for the right answer, up to 50 more for speed. */
 export function qcmPoints(correct: boolean, remainingMs: number, totalMs: number): number {
   return correct ? 50 + speedBonus(remainingMs, totalMs) : 0;
+}
+
+/** The result of a round: `picked` is null when nobody answered. */
+export function settleRound(
+  track: Track,
+  picked: number | null,
+  remainingMs: number,
+  totalMs: number,
+): RoundResult {
+  if (picked === null) return { track, points: 0, picked: null, answerMs: null };
+  return {
+    track,
+    points: qcmPoints(picked === track.id, remainingMs, totalMs),
+    picked,
+    answerMs: Math.round(Math.max(0, totalMs - remainingMs)),
+  };
 }

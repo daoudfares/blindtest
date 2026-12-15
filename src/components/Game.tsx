@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCountdown } from '../hooks/useCountdown';
 import { usePlayer } from '../hooks/usePlayer';
 import { fetchPreview, isExpiring } from '../lib/deezer';
-import { buildChoices, qcmPoints } from '../lib/game';
+import { buildChoices, settleRound } from '../lib/game';
 import type { GameResult, RoundResult, Settings, Track } from '../lib/types';
 
 type Phase = 'ready' | 'loading' | 'playing' | 'reveal' | 'error';
@@ -46,9 +46,8 @@ export function Game({ settings, pool, rounds, onFinish, onQuit }: Props) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [score, setScore] = useState(0);
   const [results, setResults] = useState<RoundResult[]>([]);
-  // The answer clicked this round and the points it earned.
-  const [picked, setPicked] = useState<number | null>(null);
-  const [gained, setGained] = useState(0);
+  // The result of the round on screen, once it is settled.
+  const [settled, setSettled] = useState<RoundResult | null>(null);
   const attempt = useRef(0);
   const urls = useRef(new Map<number, string>());
   // False until the first extract has a valid link.
@@ -75,8 +74,7 @@ export function Game({ settings, pool, rounds, onFinish, onQuit }: Props) {
     const id = ++attempt.current;
     setIndex(target);
     setPhase('loading');
-    setPicked(null);
-    setGained(0);
+    setSettled(null);
     const url = freshUrl(urls.current, rounds[target], renewLink);
     const started =
       typeof url === 'string' ? player.play(url) : url.then((fresh) => player.play(fresh));
@@ -98,20 +96,26 @@ export function Game({ settings, pool, rounds, onFinish, onQuit }: Props) {
     );
   };
 
-  const remaining = useCountdown(totalMs, phase === 'playing', index, () => setPhase('reveal'));
-
-  const pick = (id: number) => {
-    if (phase !== 'playing') return;
-    setPicked(id);
-    setGained(qcmPoints(id === track.id, remaining, totalMs));
+  const settle = (picked: number | null, left: number) => {
+    setSettled(settleRound(track, picked, left, totalMs));
     setPhase('reveal');
   };
 
+  const remaining = useCountdown(totalMs, phase === 'playing', index, () => settle(null, 0));
+
+  const pick = (id: number) => {
+    if (phase !== 'playing') return;
+    settle(id, remaining);
+  };
+
+  const gained = settled?.points ?? 0;
+  const picked = settled?.picked ?? null;
   const liveScore = score + (phase === 'reveal' ? gained : 0);
 
   const next = () => {
-    const nextScore = score + gained;
-    const nextResults = [...results, { track, points: gained }];
+    const result = settled ?? settleRound(track, null, 0, totalMs);
+    const nextScore = score + result.points;
+    const nextResults = [...results, result];
     if (isLast) {
       player.pause();
       onFinish({ score: nextScore, rounds: nextResults });
@@ -204,7 +208,7 @@ export function Game({ settings, pool, rounds, onFinish, onQuit }: Props) {
             <button type="button" className="primary" onClick={() => startRound(index, true)}>
               Réessayer
             </button>
-            <button type="button" className="ghost" onClick={() => setPhase('reveal')}>
+            <button type="button" className="ghost" onClick={() => settle(null, 0)}>
               Passer cette manche
             </button>
           </div>

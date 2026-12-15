@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChoices, pickRounds, qcmPoints, shuffle } from './game';
+import { buildChoices, pickRounds, qcmPoints, settleRound, shuffle } from './game';
 import type { Track } from './types';
 
 function track(id: number, title = `Titre ${id}`, artist = `Artiste ${id}`): Track {
@@ -54,6 +54,33 @@ describe('buildChoices', () => {
     const versions = [track(1, 'Hello'), track(2, 'HELLO'), track(3), track(4), track(5)];
     const titles = buildChoices(versions[0], versions).map((choice) => choice.title);
     expect(titles).not.toContain('HELLO');
+  });
+});
+
+describe('settleRound', () => {
+  it('scores a right answer and records its time', () => {
+    expect(settleRound(pool[0], 1, 15_000, 20_000)).toEqual({
+      track: pool[0],
+      points: 88,
+      picked: 1,
+      answerMs: 5_000,
+    });
+  });
+
+  it('gives nothing for a wrong answer but keeps its time', () => {
+    expect(settleRound(pool[0], 2, 15_000, 20_000)).toMatchObject({
+      points: 0,
+      picked: 2,
+      answerMs: 5_000,
+    });
+  });
+
+  it('has no time without an answer', () => {
+    expect(settleRound(pool[0], null, 0, 20_000)).toMatchObject({
+      points: 0,
+      picked: null,
+      answerMs: null,
+    });
   });
 });
 

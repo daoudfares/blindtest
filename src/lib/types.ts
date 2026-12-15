@@ -43,6 +43,10 @@ export interface RoundResult {
   track: Track;
   /** Points earned this round, 0 for a wrong or missing answer. */
   points: number;
+  /** Id of the answer clicked, null when the time ran out or the round was skipped. */
+  picked: number | null;
+  /** Time taken to answer in milliseconds, null without an answer. */
+  answerMs: number | null;
 }
 
 export interface GameResult {
